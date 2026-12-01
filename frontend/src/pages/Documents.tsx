@@ -17,6 +17,7 @@ import { useAuth } from '../context/AuthContext';
 import DocumentUploadModal, { MEDIA_TYPE_OPTIONS } from '../components/documents/DocumentUploadModal';
 import MediaLightboxModal from '../components/documents/MediaLightboxModal';
 import { DocumentItem } from '../types';
+import { formatDomainLabel } from '../constants/clinicalDomains';
 import { formatDateIN, formatFileSize } from '../utils/formatters';
 
 export default function Documents() {
@@ -259,7 +260,7 @@ export default function Documents() {
                                                     </p>
                                                     {doc.disease_category && (
                                                         <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-semibold">
-                                                            {doc.disease_category}
+                                                            {formatDomainLabel(doc.disease_category)}
                                                         </span>
                                                     )}
                                                 </div>

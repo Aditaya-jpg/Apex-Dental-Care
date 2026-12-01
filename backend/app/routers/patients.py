@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.audit.service import log_audit_event
+from app.constants import CLINICAL_DOMAINS
 from app.database import get_db
 from app.models.document import Document
 from app.models.patient import Patient
@@ -57,6 +58,14 @@ class DateWiseXrayItem(BaseModel):
 
 class CardVerificationUpdate(BaseModel):
     status: str
+
+
+@router.get("/domains")
+def get_clinical_domains(
+    current_user: User = Depends(require_roles("admin", "doctor", "student")),
+):
+    """Retrieve the authoritative 16 PGI Clinical Domains, codes, and subdomains."""
+    return CLINICAL_DOMAINS
 
 
 @router.get("/my-profile")
@@ -438,8 +447,13 @@ def download_patient_card(
             detail={"code": "CARD_NOT_FOUND", "message": "No registration card has been uploaded for this patient."},
         )
 
+    stream = file_storage.prepare_decrypted_stream(
+        card_doc.storage_key,
+        expected_size=card_doc.file_size_bytes,
+        expected_sha256=card_doc.sha256_checksum,
+    )
     return StreamingResponse(
-        file_storage.iter_decrypted_chunks(card_doc.storage_key),
+        stream,
         media_type=card_doc.mime_type,
         headers={"Content-Disposition": f'inline; filename="{card_doc.original_filename}"'},
     )
@@ -563,8 +577,13 @@ def download_parent_consent(
             detail={"code": "CONSENT_NOT_FOUND", "message": "No parent/guardian consent document uploaded."},
         )
 
+    stream = file_storage.prepare_decrypted_stream(
+        consent_doc.storage_key,
+        expected_size=consent_doc.file_size_bytes,
+        expected_sha256=consent_doc.sha256_checksum,
+    )
     return StreamingResponse(
-        file_storage.iter_decrypted_chunks(consent_doc.storage_key),
+        stream,
         media_type=consent_doc.mime_type,
         headers={"Content-Disposition": f'inline; filename="{consent_doc.original_filename}"'},
     )

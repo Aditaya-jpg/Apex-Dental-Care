@@ -7,6 +7,7 @@ from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
 from app.audit.service import log_audit_event
+from app.constants import DOMAIN_BY_CODE
 from app.models.clinical_record import ClinicalRecord
 from app.models.doctor import Doctor
 from app.models.patient import Patient
@@ -311,15 +312,20 @@ class PatientService:
         rows = query.order_by(desc(Patient.created_at), desc(Patient.id)).all()
 
         # Portable JSON & computed age filtering (works identically across SQLite & MySQL)
-        cat_list = [c.strip().lower() for c in categories.split(",") if c.strip()] if categories else []
+        raw_cats = [c.strip() for c in categories.split(",") if c.strip()] if categories else []
+        cat_list: list[str] = []
+        for c in raw_cats:
+            domain = DOMAIN_BY_CODE.get(c.upper())
+            cat_list.append(domain["name"].lower() if domain else c.lower())
         kw_lower = keyword.strip().lower() if keyword else None
 
         filtered: list[Patient] = []
         for p in rows:
             if cat_list:
                 p_cats = [str(c).lower() for c in (p.disease_categories or [])]
+                p_kws = [str(k).lower() for k in (p.case_keywords or [])]
                 if not any(
-                    c == p_cat or (len(c) >= 4 and c in p_cat)
+                    c == p_cat or (len(c) >= 3 and (c in p_cat or any(c in kw for kw in p_kws)))
                     for c in cat_list
                     for p_cat in p_cats
                 ):

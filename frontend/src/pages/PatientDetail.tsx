@@ -40,6 +40,7 @@ import {
     buildWhatsAppShareUrl,
     buildGoogleCalendarUrl,
 } from '../utils/formatters';
+import { formatDomainLabel } from '../constants/clinicalDomains';
 import {
     Patient,
     DentalChartDetail,
@@ -679,6 +680,14 @@ export const PatientDetail: React.FC = () => {
                                             Blood: {patient.blood_group}
                                         </span>
                                     )}
+                                    {(patient.disease_categories || []).map((dom) => (
+                                        <span
+                                            key={dom}
+                                            className="px-2 py-0.5 bg-teal-50 text-teal-800 font-semibold rounded-md border border-teal-200 whitespace-nowrap"
+                                        >
+                                            {formatDomainLabel(dom)}
+                                        </span>
+                                    ))}
                                 </div>
                             </div>
                         </div>
@@ -921,7 +930,7 @@ export const PatientDetail: React.FC = () => {
                     <div className="flex items-center justify-between gap-2">
                         <div>
                             <h2 className="text-sm font-bold text-slate-900">
-                                Disease Categories & Date-Wise X-Ray Hyperlinks
+                                Clinical Domains & Date-Wise X-Ray Hyperlinks
                             </h2>
                             <p className="text-[11px] text-slate-500">
                                 Click any date-wise radiograph link under a category to open in the authenticated lightbox viewer.
@@ -954,7 +963,7 @@ export const PatientDetail: React.FC = () => {
                                     className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
                                 >
                                     <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs font-bold text-slate-900">{category}</span>
+                                        <span className="text-xs font-bold text-slate-900">{formatDomainLabel(category)}</span>
                                         <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[10px] font-bold whitespace-nowrap flex-shrink-0">
                                             {items.length} {items.length === 1 ? 'scan' : 'scans'}
                                         </span>
@@ -1948,7 +1957,7 @@ export const PatientDetail: React.FC = () => {
                                                         </p>
                                                         {doc.disease_category && (
                                                             <span className="inline-block mt-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
-                                                                {doc.disease_category}
+                                                                {formatDomainLabel(doc.disease_category)}
                                                             </span>
                                                         )}
                                                     </div>
@@ -2035,7 +2044,7 @@ export const PatientDetail: React.FC = () => {
                             return (
                                 <div key={bucket} className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
                                     <label htmlFor={boxId} className="block text-xs font-bold text-slate-800">
-                                        {bucket}
+                                        {formatDomainLabel(bucket)}
                                     </label>
                                     <textarea
                                         id={boxId}

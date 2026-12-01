@@ -1,5 +1,7 @@
 """Domain constants and non-billing catalogs for PGI Dental Management System."""
 
+from typing import Any
+
 FDI_PERMANENT_TEETH: set[int] = {
     11, 12, 13, 14, 15, 16, 17, 18,
     21, 22, 23, 24, 25, 26, 27, 28,
@@ -7,30 +9,220 @@ FDI_PERMANENT_TEETH: set[int] = {
     41, 42, 43, 44, 45, 46, 47, 48,
 }
 
-DISEASE_CATEGORIES: list[str] = [
-    "Dental Caries & Restorative",
-    "Endodontics (RCT & Pulpitis)",
-    "Periodontitis & Gingival",
-    "Oral & Maxillofacial Surgery",
-    "Prosthodontics & Implants",
-    "Orthodontics & Malocclusion",
-    "Pediatric & Preventive",
-    "Oral Medicine & Pathology",
-    "Trauma & Emergency",
-    "Special Care Dentistry",
+# Authoritative 16 PGI Clinical Domains & Subdomains (from DOMAINS.odt)
+CLINICAL_DOMAINS: list[dict[str, Any]] = [
+    {
+        "sn": 1,
+        "code": "IO",
+        "name": "Interceptive Orthodontics",
+        "subdomains": [
+            "Serial extraction (Se)",
+            "Space maintainer (Sm)",
+            "Space regaining (Sr)",
+            "Anterior single tooth crossbite (Acb)",
+            "Developing Class II (C2)",
+            "Developing Class III (C3)",
+            "First permanent molars extraction",
+            "Miscellaneous (Iom)",
+        ],
+    },
+    {
+        "sn": 2,
+        "code": "TR",
+        "name": "Trauma & Emergency",
+        "subdomains": [
+            "Space infection (Si)",
+            "Pain & abscess (Ab)",
+            "Dentoalveolar trauma (Dt)",
+            "Jaw bone fracture (Fr)",
+            "Condylar fracture (Cf)",
+        ],
+    },
+    {
+        "sn": 3,
+        "code": "RE",
+        "name": "Restorative",
+        "subdomains": [
+            "Complete Rehabilitation",
+            "SS crowns / aesthetic crowns",
+            "PFM",
+            "Onlays / inlays",
+            "Any other",
+        ],
+    },
+    {
+        "sn": 4,
+        "code": "EN",
+        "name": "Endodontics",
+        "subdomains": [
+            "Anterior tooth immature apex",
+            "Anterior tooth complete apex",
+            "Posterior tooth immature apex",
+            "Posterior tooth complete apex",
+            "Pulpotomy",
+            "Pulpectomy",
+            "Any other",
+        ],
+    },
+    {
+        "sn": 5,
+        "code": "PP",
+        "name": "Pediatric Prosthodontics",
+        "subdomains": [
+            "Partial dentures",
+            "Complete dentures",
+            "Obturators",
+            "Speech prosthesis",
+            "Any other",
+        ],
+    },
+    {
+        "sn": 6,
+        "code": "PR",
+        "name": "High Risk Preventive",
+        "subdomains": [],
+    },
+    {
+        "sn": 7,
+        "code": "SG",
+        "name": "Surgical",
+        "subdomains": [
+            "Dentigerous cyst / radicular cyst",
+            "Impaction",
+            "Mucocele / soft tissue growth",
+            "Frenectomies",
+            "Gingivoplasty",
+            "Decoronation",
+            "Miscellaneous",
+            "Cysts",
+            "Tumors",
+        ],
+    },
+    {
+        "sn": 8,
+        "code": "GP",
+        "name": "Gingival & Periodontal Diseases",
+        "subdomains": [
+            "Primary herpetic gingivostomatitis",
+            "Idiopathic gingival hyperplasia",
+            "Drug-induced gingival hyperplasia",
+            "Syndromic",
+            "Miscellaneous",
+        ],
+    },
+    {
+        "sn": 9,
+        "code": "CW",
+        "name": "CWSHCNS",
+        "subdomains": [
+            "Autism",
+            "Down's",
+            "Cerebral palsy",
+            "Intellectual disability",
+            "Physical impairment",
+            "Hearing & speech impairment",
+            "Visual disability",
+            "Epidermolysis bullosa",
+            "Syndromic",
+            "Any other",
+        ],
+    },
+    {
+        "sn": 10,
+        "code": "MD",
+        "name": "Medically Compromised",
+        "subdomains": [
+            "Hemophilia",
+            "Congenital heart anomaly",
+            "Diabetes",
+            "Nephrotic syndrome",
+            "Muscular dystrophy",
+            "Epilepsy",
+            "Eosinophilic granuloma",
+            "Spina bifida",
+            "Any other",
+        ],
+    },
+    {
+        "sn": 11,
+        "code": "GS",
+        "name": "General Anesthesia / Sedation",
+        "subdomains": [
+            "General anesthesia",
+            "Deep sedation",
+            "Conscious sedation",
+        ],
+    },
+    {
+        "sn": 12,
+        "code": "SC",
+        "name": "Special Cases",
+        "subdomains": [
+            "Amelogenesis imperfecta",
+            "Dentinogenesis imperfecta",
+            "Ectodermal dysplasia",
+            "SIB",
+            "TMJ disorders",
+            "Root dysplasia",
+            "Child abuse",
+            "Natal / neonatal teeth",
+        ],
+    },
+    {
+        "sn": 13,
+        "code": "MH",
+        "name": "MIH Cases",
+        "subdomains": [
+            "Only molar involvement",
+            "Molar & incisors",
+            "Molar, incisor & DMH",
+            "Molar & DMH",
+        ],
+    },
+    {
+        "sn": 14,
+        "code": "CP",
+        "name": "Cleft Lip & Palate",
+        "subdomains": [],
+    },
+    {
+        "sn": 15,
+        "code": "DA",
+        "name": "Dental Anomalies",
+        "subdomains": [
+            "Twinning",
+            "Dens in dente",
+            "Dilacerations",
+            "Megadont",
+            "Dens evaginatus",
+            "Multirooted tooth",
+            "Supernumerary teeth",
+            "PEIR",
+            "Any other",
+        ],
+    },
+    {
+        "sn": 16,
+        "code": "MISC",
+        "name": "Miscellaneous",
+        "subdomains": [
+            "Teething",
+            "Bruxism",
+            "Submerged teeth",
+        ],
+    },
 ]
+
+DISEASE_CATEGORIES: list[str] = [d["name"] for d in CLINICAL_DOMAINS]
+DOMAIN_BY_CODE: dict[str, dict[str, Any]] = {d["code"]: d for d in CLINICAL_DOMAINS}
+DOMAIN_BY_NAME: dict[str, dict[str, Any]] = {d["name"].lower(): d for d in CLINICAL_DOMAINS}
 
 CASE_KEYWORDS_PRESETS: list[str] = [
     "pediatric",
     "geriatric",
-    "special_case",
-    "medically_compromised",
     "pregnant",
     "emergency",
-    "diabetes",
-    "hypertension",
     "tobacco_habit",
-    "orthodontic_followup",
 ]
 
 SEVERITY_LEVELS: list[str] = [
@@ -180,6 +372,55 @@ PROCEDURE_CATALOG: list[dict[str, str | int]] = [
         "name": "Cone Beam CT (CBCT) Volumetric Scan",
         "category": "Diagnostic",
         "description": "3D volumetric maxillofacial CBCT imaging",
+    },
+    {
+        "id": 15,
+        "code": "IO-SM",
+        "name": "Space Maintainer Appliance (Sm)",
+        "category": "Interceptive Orthodontics",
+        "description": "Band and loop / lingual arch / Nance space maintainer",
+    },
+    {
+        "id": 16,
+        "code": "IO-SE",
+        "name": "Serial Extraction (Se) / Crossbite Correction (Acb)",
+        "category": "Interceptive Orthodontics",
+        "description": "Guided eruption or anterior single tooth crossbite appliance",
+    },
+    {
+        "id": 17,
+        "code": "EN-PULP",
+        "name": "Pulpotomy / Pulpectomy (Primary / Immature Tooth)",
+        "category": "Endodontics",
+        "description": "Pediatric vital pulpotomy, pulpectomy, or apexification",
+    },
+    {
+        "id": 18,
+        "code": "RE-SSC",
+        "name": "Stainless Steel / Aesthetic Pediatric Crown",
+        "category": "Restorative",
+        "description": "Preformed stainless steel or zirconia pediatric crown",
+    },
+    {
+        "id": 19,
+        "code": "SG-FREN",
+        "name": "Frenectomy / Gingivoplasty / Mucocele Excision",
+        "category": "Surgical",
+        "description": "Soft tissue surgical correction or cyst/lesion excision",
+    },
+    {
+        "id": 20,
+        "code": "PP-OBT",
+        "name": "Pediatric Obturator / Speech Prosthesis",
+        "category": "Pediatric Prosthodontics",
+        "description": "Maxillofacial obturator, feeding plate, or speech aid prosthesis",
+    },
+    {
+        "id": 21,
+        "code": "GS-SED",
+        "name": "General Anesthesia / Conscious Sedation Rehabilitation",
+        "category": "General Anesthesia / Sedation",
+        "description": "Full mouth dental rehabilitation under GA or conscious/deep sedation",
     },
 ]
 

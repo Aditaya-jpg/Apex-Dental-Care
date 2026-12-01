@@ -35,8 +35,8 @@ def test_phase3_registration_consent_segregation_and_xrays_datewise(
             "phone": "+91 98140 77001",
             "preferred_language": "pa",
             "student_id": 4,
-            "disease_categories": ["Pediatric & Preventive", "Dental Caries & Restorative"],
-            "case_keywords": ["pediatric", "special_case"],
+            "disease_categories": ["Interceptive Orthodontics", "Restorative"],
+            "case_keywords": ["Space maintainer (Sm)", "pediatric"],
             "special_case_flag": True,
             "pain_scale": 6,
             "severity_level": "moderate",
@@ -93,13 +93,21 @@ def test_phase3_registration_consent_segregation_and_xrays_datewise(
     assert client.get(f"/api/v1/patients/{pid}/consent", headers=s1_hdr).status_code == 403
     assert client.get(f"/api/v1/patients/{pid}/consent", headers=rec_hdr).status_code == 403
 
-    # 4. Segregation filters: categories, keyword, age_group, special_case, severity, scope
+    # 4. Segregation filters: categories (domain names & domain codes), keyword, age_group, special_case, severity, scope
     f_cat = client.get(
-        "/api/v1/patients?categories=Pediatric+%26+Preventive,Trauma+%26+Emergency",
+        "/api/v1/patients?categories=Interceptive+Orthodontics,Trauma+%26+Emergency",
         headers=doc_hdr,
     )
     assert f_cat.status_code == 200
     assert any(p["id"] == pid for p in f_cat.json()["items"])
+
+    f_code = client.get("/api/v1/patients?categories=IO", headers=doc_hdr)
+    assert f_code.status_code == 200
+    assert any(p["id"] == pid for p in f_code.json()["items"])
+
+    dom_res = client.get("/api/v1/patients/domains", headers=doc_hdr)
+    assert dom_res.status_code == 200
+    assert len(dom_res.json()) == 16
 
     f_kw = client.get("/api/v1/patients?keyword=PGI-CR-PHASE3-01", headers=doc_hdr)
     assert f_kw.status_code == 200
@@ -269,7 +277,7 @@ def test_phase4_visits_perio_surgical_misc_notices_and_media(
                 "patient_id": "1",
                 "document_type": ptype,
                 "title": f"Test {ptype}",
-                "disease_category": "Endodontics (RCT & Pulpitis)",
+                "disease_category": "Endodontics",
                 "treatment_stage": "surgery" if ptype == "surgery_photo" else "mid_treatment",
                 "media_date": date.today().isoformat(),
                 "is_shared_with_patient": "false",

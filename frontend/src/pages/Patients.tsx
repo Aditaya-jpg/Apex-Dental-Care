@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useId } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
     Search,
     UserPlus,
@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { Patient, PaginatedResult, SeverityLevel } from '../types';
 import { patientsApi } from '../api/patients';
-import { DISEASE_OPTIONS, PatientFormModal } from '../components/patients/PatientFormModal';
+import { CLINICAL_DOMAINS, getDomainCode } from '../constants/clinicalDomains';
+import { PatientFormModal } from '../components/patients/PatientFormModal';
 import { useAuth } from '../context/AuthContext';
 import { SEVERITY_META, getPainColorClass } from '../utils/formatters';
 
@@ -290,15 +291,15 @@ export const Patients: React.FC = () => {
 
                         <fieldset className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                             <legend className="text-[11px] font-bold text-slate-600 px-1 uppercase tracking-wider">
-                                Disease Categories (Multi-Select)
+                                Clinical Domains (16 PGI Domains · Multi-Select)
                             </legend>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 mt-1">
-                                {DISEASE_OPTIONS.map((cat) => {
-                                    const checked = selectedCategories.includes(cat);
-                                    const id = `dir-cat-${cat.replace(/\s+/g, '-').toLowerCase()}`;
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 mt-1">
+                                {CLINICAL_DOMAINS.map((domain) => {
+                                    const checked = selectedCategories.includes(domain.name);
+                                    const id = `dir-cat-${domain.code.toLowerCase()}`;
                                     return (
                                         <label
-                                            key={cat}
+                                            key={domain.code}
                                             htmlFor={id}
                                             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] cursor-pointer border transition ${checked
                                                 ? 'bg-teal-600 text-white border-teal-600 font-bold'
@@ -309,10 +310,13 @@ export const Patients: React.FC = () => {
                                                 id={id}
                                                 type="checkbox"
                                                 checked={checked}
-                                                onChange={() => toggleCategory(cat)}
-                                                className="w-3.5 h-3.5 rounded"
+                                                onChange={() => toggleCategory(domain.name)}
+                                                className="w-3.5 h-3.5 rounded flex-shrink-0"
                                             />
-                                            <span className="truncate">{cat}</span>
+                                            <span className={`font-mono text-[10px] font-bold px-1 rounded flex-shrink-0 ${checked ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                                {domain.code}
+                                            </span>
+                                            <span className="truncate">{domain.name}</span>
                                         </label>
                                     );
                                 })}
@@ -350,7 +354,7 @@ export const Patients: React.FC = () => {
                             <tr>
                                 <th scope="col" className="py-3.5 px-4">CR Number</th>
                                 <th scope="col" className="py-3.5 px-4">Patient & Contact</th>
-                                <th scope="col" className="py-3.5 px-4">Disease Categories</th>
+                                <th scope="col" className="py-3.5 px-4">Clinical Domains</th>
                                 <th scope="col" className="py-3.5 px-4">Pain / Severity</th>
                                 <th scope="col" className="py-3.5 px-4">Assigned Team</th>
                                 <th scope="col" className="py-3.5 px-4">Consent</th>
@@ -417,6 +421,7 @@ export const Patients: React.FC = () => {
                                                     ) : (
                                                         (patient.disease_categories || []).slice(0, 3).map((cat) => {
                                                             const isSelected = selectedCategories.includes(cat);
+                                                            const code = getDomainCode(cat);
                                                             return (
                                                                 <button
                                                                     key={cat}
@@ -430,7 +435,7 @@ export const Patients: React.FC = () => {
                                                                         : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-teal-50 hover:text-teal-800'
                                                                         }`}
                                                                 >
-                                                                    {cat}
+                                                                    {code ? `${code} · ${cat}` : cat}
                                                                 </button>
                                                             );
                                                         })
@@ -485,17 +490,14 @@ export const Patients: React.FC = () => {
                                             </td>
 
                                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        navigate(`/patients/${patient.id}`);
-                                                    }}
+                                                <Link
+                                                    to={`/patients/${patient.id}`}
+                                                    onClick={(e) => e.stopPropagation()}
                                                     className="px-3 py-1.5 rounded-lg bg-slate-100 group-hover:bg-teal-600 group-hover:text-white text-slate-700 font-semibold text-[11px] transition-all inline-flex items-center gap-1.5"
                                                 >
                                                     <span>EMR</span>
                                                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                                                </button>
+                                                </Link>
                                             </td>
                                         </tr>
                                     );

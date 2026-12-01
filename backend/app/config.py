@@ -1,10 +1,24 @@
 import os
+import secrets
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+_INSECURE_JWT_SECRETS = {
+    "pgi-dental-insecure-secret-key-change-in-prod-token-98472918",
+    "pgi-dental-insecure-refresh-key-change-in-prod-91823719",
+    "super_secure_production_jwt_secret_key_change_me_immediately_987654321",
+    "super_secure_production_refresh_token_secret_key_change_me_123456789",
+    "replace_with_a_cryptographically_secure_random_string_min_32_chars",
+    "replace_with_another_cryptographically_secure_random_string",
+    "generate_random_64_characters_string",
+    "generate_another_random_64_characters_string",
+    "changeme",
+    "secret",
+}
 
 
 class Settings(BaseSettings):
@@ -28,9 +42,15 @@ class Settings(BaseSettings):
     DATABASE_URL: str = Field(default=f"sqlite:///{(BASE_DIR / 'dental.db').as_posix()}")
     DB_ECHO: bool = False
 
-    # JWT Secrets
-    JWT_SECRET_KEY: str = Field(default="pgi-dental-insecure-secret-key-change-in-prod-token-98472918")
-    JWT_REFRESH_SECRET_KEY: str = Field(default="pgi-dental-insecure-refresh-key-change-in-prod-91823719")
+    # JWT Secrets (must be set via environment in production; no hardcoded public fallback)
+    JWT_SECRET_KEY: str = Field(
+        default="",
+        validation_alias=AliasChoices("JWT_SECRET_KEY", "JWT_SECRET"),
+    )
+    JWT_REFRESH_SECRET_KEY: str = Field(
+        default="",
+        validation_alias=AliasChoices("JWT_REFRESH_SECRET_KEY", "JWT_REFRESH_SECRET"),
+    )
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
@@ -112,6 +132,37 @@ class Settings(BaseSettings):
         if isinstance(v, str) and not v.startswith("["):
             return [i.strip() for i in v.split(",") if i.strip()]
         return v
+
+    @model_validator(mode="after")
+    def validate_jwt_secrets(self):
+        env = (self.ENVIRONMENT or "development").strip().lower()
+        is_strict_env = env in {"production", "prod", "staging"}
+
+        for field_name in ("JWT_SECRET_KEY", "JWT_REFRESH_SECRET_KEY"):
+            val = (getattr(self, field_name) or "").strip()
+            is_placeholder = (
+                not val
+                or val.lower() in _INSECURE_JWT_SECRETS
+                or val.lower().startswith(("replace_with_", "generate_"))
+            )
+            if is_strict_env:
+                if is_placeholder or len(val) < 32:
+                    raise ValueError(
+                        f"{field_name} must be set to a unique, cryptographically strong secret "
+                        "(>= 32 characters) in production/staging."
+                    )
+                setattr(self, field_name, val)
+            else:
+                if is_placeholder:
+                    # Ephemeral per-process random secret for local dev/testing (never a hardcoded repo string)
+                    setattr(self, field_name, secrets.token_urlsafe(48))
+                else:
+                    setattr(self, field_name, val)
+
+        if is_strict_env and self.JWT_SECRET_KEY == self.JWT_REFRESH_SECRET_KEY:
+            raise ValueError("JWT_SECRET_KEY and JWT_REFRESH_SECRET_KEY must be distinct in production/staging.")
+
+        return self
 
 
 settings = Settings()

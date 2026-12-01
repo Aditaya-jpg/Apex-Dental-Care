@@ -108,8 +108,13 @@ def download_document(
 ):
     """Decrypt and stream protected vault file after strict IDOR & patient-sharing verification."""
     doc = DocumentService.authorize_download(db, document_id, current_user=current_user, request=request)
+    stream = file_storage.prepare_decrypted_stream(
+        doc.storage_key,
+        expected_size=doc.file_size_bytes,
+        expected_sha256=doc.sha256_checksum,
+    )
     return StreamingResponse(
-        file_storage.iter_decrypted_chunks(doc.storage_key),
+        stream,
         media_type=doc.mime_type,
         headers={"Content-Disposition": f'inline; filename="{doc.original_filename}"'},
     )

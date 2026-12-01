@@ -41,7 +41,7 @@ def setup_test_db():
     Base.metadata.create_all(bind=test_engine)
     db = TestingSessionLocal()
     try:
-        seed_database(db=db)
+        seed_database(db=db, force=True)
     finally:
         db.close()
 

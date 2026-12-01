@@ -7,11 +7,14 @@ import {
     CheckCircle2,
 } from 'lucide-react';
 import { Doctor, LanguageCode, Patient, Student } from '../../types';
+import { CLINICAL_DOMAINS, DISEASE_OPTIONS } from '../../constants/clinicalDomains';
 import { studentsApi } from '../../api/students';
 import { doctorsApi } from '../../api/doctors';
 import { patientsApi } from '../../api/patients';
 import { useAuth } from '../../context/AuthContext';
 import Modal from '../common/Modal';
+
+export { DISEASE_OPTIONS };
 
 interface PatientFormModalProps {
     isOpen: boolean;
@@ -20,24 +23,9 @@ interface PatientFormModalProps {
     initialData?: Patient | null;
 }
 
-export const DISEASE_OPTIONS = [
-    'Dental Caries & Restorative',
-    'Endodontics (RCT & Pulpitis)',
-    'Periodontitis & Gingival',
-    'Oral & Maxillofacial Surgery',
-    'Prosthodontics & Implants',
-    'Orthodontics & Malocclusion',
-    'Pediatric & Preventive',
-    'Oral Medicine & Pathology',
-    'Trauma & Emergency',
-    'Special Care Dentistry',
-];
-
 const PRESET_KEYWORDS = [
     'Pediatric (<18)',
     'Geriatric (60+)',
-    'Special Case',
-    'Medically Compromised',
     'Pregnant',
     'Emergency',
 ];
@@ -170,6 +158,43 @@ export const PatientFormModal: React.FC<PatientFormModalProps> = ({
     const bleedId = useId();
     const chiefId = useId();
     const brushId = useId();
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const names = splitNames(initialData);
+        setFirstName(names.first);
+        setLastName(names.last);
+        setDob(initialData?.date_of_birth || '1995-01-01');
+        setGender(initialData?.gender || 'Male');
+        setPhone(initialData?.phone || '');
+        setEmail(initialData?.email || '');
+        setAddress(initialData?.address || '');
+        setEmergencyContactName(initialData?.emergency_contact_name || initialData?.emergency_contact || '');
+        setEmergencyContactPhone(initialData?.emergency_contact_phone || '');
+        setBloodGroup(initialData?.blood_group || 'O+');
+        setPreferredLanguage(initialData?.preferred_language || 'en');
+        setCrNumber(initialData?.cr_number || '');
+        setDoctorId(initialData?.doctor_id || '');
+        setStudentId(initialData?.student_id || '');
+        setDiseaseCategories(initialData?.disease_categories || []);
+        setSpecialCaseFlag(Boolean(initialData?.special_case_flag));
+        setCaseKeywords(initialData?.case_keywords || []);
+        setCustomKeyword('');
+        setCardFile(null);
+        setParentConsentRequired(Boolean(initialData?.parent_consent_required));
+        setParentGuardianName(initialData?.parent_guardian_name || '');
+        setParentGuardianPhone(initialData?.parent_guardian_phone || '');
+        setParentConsentStatus(initialData?.parent_consent_status || 'not_required');
+        setConsentFile(null);
+        setAllergies(initialData?.medical_history?.allergies || '');
+        setMedicalConditions(initialData?.medical_history?.medical_conditions || '');
+        setCurrentMedications(initialData?.medical_history?.current_medications || '');
+        setBleedingDisorders(initialData?.medical_history?.bleeding_disorders || false);
+        setChiefComplaint(initialData?.dental_history?.chief_complaint || '');
+        setBrushingFrequency(initialData?.dental_history?.brushing_frequency || 'Twice daily');
+        setActiveTab('demographics');
+        setError(null);
+    }, [isOpen, initialData]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -585,36 +610,120 @@ export const PatientFormModal: React.FC<PatientFormModalProps> = ({
                             )}
                         </div>
 
-                        {/* Disease Categories Checkboxes */}
-                        <fieldset className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                        {/* Clinical Domains & Subdomains (Multi-select) */}
+                        <fieldset className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                             <legend className="text-xs font-bold text-slate-700 px-1">
-                                Disease Categories (Multi-select)
+                                Clinical Domains (16 PGI Domains · Multi-select)
                             </legend>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">
-                                {DISEASE_OPTIONS.map((disease) => {
-                                    const isChecked = diseaseCategories.includes(disease);
-                                    const cbId = `modal-disease-${disease.replace(/\s+/g, '-').toLowerCase()}`;
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-1">
+                                {CLINICAL_DOMAINS.map((domain) => {
+                                    const isChecked = diseaseCategories.includes(domain.name);
+                                    const cbId = `modal-domain-${domain.code.toLowerCase()}`;
                                     return (
                                         <label
-                                            key={disease}
+                                            key={domain.code}
                                             htmlFor={cbId}
-                                            className={`flex items-center gap-2 p-2 rounded-lg text-xs cursor-pointer transition-colors ${isChecked
-                                                ? 'bg-teal-50 border border-teal-200 text-teal-900 font-semibold'
-                                                : 'hover:bg-slate-100 text-slate-700'
+                                            className={`flex items-center gap-2 p-2 rounded-lg text-xs cursor-pointer transition-colors border ${isChecked
+                                                ? 'bg-teal-50 border-teal-300 text-teal-900 font-semibold'
+                                                : 'bg-white border-slate-200/80 hover:bg-slate-100 text-slate-700'
                                                 }`}
                                         >
                                             <input
                                                 id={cbId}
                                                 type="checkbox"
                                                 checked={isChecked}
-                                                onChange={() => toggleDisease(disease)}
-                                                className="w-3.5 h-3.5 rounded border-slate-300 text-teal-600"
+                                                onChange={() => toggleDisease(domain.name)}
+                                                className="w-3.5 h-3.5 rounded border-slate-300 text-teal-600 flex-shrink-0"
                                             />
-                                            <span>{disease}</span>
+                                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 flex-shrink-0">
+                                                {domain.code}
+                                            </span>
+                                            <span className="truncate">{domain.name}</span>
                                         </label>
                                     );
                                 })}
                             </div>
+
+                            {(() => {
+                                const knownNames = new Set(CLINICAL_DOMAINS.map((d) => d.name));
+                                const legacyCats = diseaseCategories.filter((c) => !knownNames.has(c));
+                                if (legacyCats.length === 0) return null;
+                                return (
+                                    <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center gap-1.5">
+                                        <span className="text-[11px] font-semibold text-amber-800">
+                                            Existing Legacy Categories:
+                                        </span>
+                                        {legacyCats.map((cat) => (
+                                            <span
+                                                key={cat}
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold"
+                                            >
+                                                <span>{cat}</span>
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Remove legacy category ${cat}`}
+                                                    onClick={() => toggleDisease(cat)}
+                                                    className="hover:text-rose-700"
+                                                >
+                                                    <X className="w-3 h-3" aria-hidden="true" />
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                );
+                            })()}
+
+                            {(() => {
+                                const selectedDomainsWithSubs = CLINICAL_DOMAINS.filter(
+                                    (d) => diseaseCategories.includes(d.name) && d.subdomains.length > 0
+                                );
+                                if (selectedDomainsWithSubs.length === 0) return null;
+                                return (
+                                    <div className="pt-2.5 border-t border-slate-200 space-y-2.5">
+                                        <p className="text-[11px] font-bold text-slate-700">
+                                            Subdomains for Selected Domains (Saved to Case Tags):
+                                        </p>
+                                        {selectedDomainsWithSubs.map((domain) => {
+                                            const selectedCount = domain.subdomains.filter((s) =>
+                                                caseKeywords.includes(s)
+                                            ).length;
+                                            return (
+                                                <div key={domain.code} className="space-y-1">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-teal-800">
+                                                            {domain.code} · {domain.name}
+                                                        </span>
+                                                        {selectedCount > 0 && (
+                                                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-teal-100 text-teal-800">
+                                                                {selectedCount} selected
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {domain.subdomains.map((sub) => {
+                                                            const active = caseKeywords.includes(sub);
+                                                            return (
+                                                                <button
+                                                                    key={`${domain.code}-${sub}`}
+                                                                    type="button"
+                                                                    onClick={() => toggleKeyword(sub)}
+                                                                    className={`px-2 py-1 rounded-md text-[11px] font-medium border transition ${active
+                                                                        ? 'bg-teal-600 text-white border-teal-600 font-semibold'
+                                                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                                                        }`}
+                                                                >
+                                                                    {active ? '✓ ' : '+ '}
+                                                                    {sub}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                );
+                            })()}
                         </fieldset>
 
                         {/* Special Case Flag & Case Keywords */}

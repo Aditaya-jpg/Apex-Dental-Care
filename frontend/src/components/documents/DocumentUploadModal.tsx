@@ -3,7 +3,7 @@ import { Upload, ShieldCheck } from 'lucide-react';
 import { documentsApi } from '../../api/documents';
 import { useAuth } from '../../context/AuthContext';
 import { TreatmentStage } from '../../types';
-import { DISEASE_OPTIONS } from '../patients/PatientFormModal';
+import { DISEASE_OPTIONS, formatDomainLabel } from '../../constants/clinicalDomains';
 import Modal from '../common/Modal';
 
 interface DocumentUploadModalProps {
@@ -178,7 +178,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
 
                     <div>
                         <label htmlFor={catId} className="block text-xs font-semibold text-slate-700 mb-1">
-                            Linked Disease Category
+                            Linked Clinical Domain
                         </label>
                         <select
                             id={catId}
@@ -189,7 +189,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
                             <option value="">General / Unspecified</option>
                             {categoryChoices.map((c) => (
                                 <option key={c} value={c}>
-                                    {c}
+                                    {formatDomainLabel(c)}
                                 </option>
                             ))}
                         </select>

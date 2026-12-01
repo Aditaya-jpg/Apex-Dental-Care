@@ -1,3 +1,4 @@
+import argparse
 import struct
 import sys
 import zlib
@@ -105,31 +106,47 @@ def _build_perio_chart() -> dict:
     }
 
 
-def seed_database(db=None):
+def seed_database(db=None, force: bool = False) -> bool:
+    """Populate demo data. Non-destructive by default; only wipes when force=True."""
     should_close = False
     if db is None:
         Base.metadata.create_all(bind=engine)
         db = SessionLocal()
         should_close = True
 
+    has_existing_data = (
+        db.query(User.id).first() is not None
+        or db.query(Patient.id).first() is not None
+        or db.query(Document.id).first() is not None
+    )
+    if has_existing_data and not force:
+        print(
+            "Existing records detected in database; skipping seed_data to protect patient records and vault files. "
+            "Pass --force to explicitly reset demo data."
+        )
+        if should_close:
+            db.close()
+        return False
+
     print("Seeding PGI Dental Management System database...")
 
-    # Clear tables in safe dependency order
-    db.query(CareAndSystemLog).delete()
-    db.query(Document).delete()
-    db.query(ClinicalRecord).delete()
-    db.query(Appointment).delete()
-    db.query(Patient).delete()
-    db.query(Student).delete()
-    db.query(Doctor).delete()
-    db.query(User).delete()
-    db.commit()
+    if force:
+        # Clear tables in safe dependency order only on explicit forced reset
+        db.query(CareAndSystemLog).delete()
+        db.query(Document).delete()
+        db.query(ClinicalRecord).delete()
+        db.query(Appointment).delete()
+        db.query(Patient).delete()
+        db.query(Student).delete()
+        db.query(Doctor).delete()
+        db.query(User).delete()
+        db.commit()
 
-    # Clear stale encrypted vault files before seeding fresh encrypted samples
-    vault_dir = getattr(file_storage, "vault_dir", None)
-    if vault_dir and Path(vault_dir).exists():
-        for enc_file in Path(vault_dir).rglob("*.enc"):
-            enc_file.unlink(missing_ok=True)
+        # Clear stale encrypted vault files only on explicit forced reset
+        vault_dir = getattr(file_storage, "vault_dir", None)
+        if vault_dir and Path(vault_dir).exists():
+            for enc_file in Path(vault_dir).rglob("*.enc"):
+                enc_file.unlink(missing_ok=True)
 
     pw_hash = hash_password("Dental@123")
     now = datetime.now(UTC)
@@ -264,25 +281,25 @@ def seed_database(db=None):
     # - 3 unassigned including minor/geriatric/special cases (index 13..15)
     patients_specs = [
         # Student 1 (5 patients)
-        ("Aarav", "Sharma", date(1988, 4, 12), "Male", "+91 98140 10001", "aarav.sharma@example.in", "House 42, Sector 15-A, Chandigarh", "O+", "en", ["Endodontics (RCT & Pulpitis)", "Dental Caries & Restorative"], ["emergency"], False, 7, "severe", False, None, None, "not_required", doctor_objs[0].id, student_objs[0].id, "in_treatment", "walk_in", "Penicillin allergy", "None", "Severe throbbing pain in upper right molar (16)"),
-        ("Neha", "Thakur", date(1994, 7, 19), "Female", "+91 98140 10002", "neha.thakur@example.in", "Sector 22-B, Chandigarh", "A+", "hi", ["Dental Caries & Restorative"], [], False, 3, "mild", False, None, None, "not_required", doctor_objs[0].id, student_objs[0].id, "diagnosed", "walk_in", "None", "None", "Cold sensitivity on lower left molar"),
-        ("Gurpreet", "Singh", date(1981, 11, 5), "Male", "+91 98140 10003", "gurpreet.s@example.in", "Phase 7, Mohali, Punjab", "B+", "pa", ["Periodontitis & Gingival"], ["diabetes", "tobacco_habit"], False, 4, "moderate", False, None, None, "not_required", doctor_objs[2].id, student_objs[0].id, "in_treatment", "phone_enquiry", "None", "Type 2 Diabetes", "Bleeding gums and loose lower incisors"),
-        ("Pooja", "Bhatia", date(1997, 2, 28), "Female", "+91 98140 10004", "pooja.b@example.in", "Sector 9, Panchkula, Haryana", "AB+", "en", ["Orthodontics & Malocclusion"], ["orthodontic_followup"], False, 2, "mild", False, None, None, "not_required", doctor_objs[0].id, student_objs[0].id, "followup", "instagram", "None", "None", "Anterior crowding assessment"),
-        ("Manish", "Kumar", date(1975, 9, 14), "Male", "+91 98140 10005", "manish.k@example.in", "Sector 38-D, Chandigarh", "O-", "hi", ["Prosthodontics & Implants"], ["hypertension"], False, 5, "moderate", False, None, None, "not_required", doctor_objs[1].id, student_objs[0].id, "registered", "whatsapp", "Aspirin", "Hypertension", "Missing lower molar requiring implant crown"),
+        ("Aarav", "Sharma", date(1988, 4, 12), "Male", "+91 98140 10001", "aarav.sharma@example.in", "House 42, Sector 15-A, Chandigarh", "O+", "en", ["Endodontics", "Restorative"], ["Posterior tooth complete apex", "Pain & abscess (Ab)", "emergency"], False, 7, "severe", False, None, None, "not_required", doctor_objs[0].id, student_objs[0].id, "in_treatment", "walk_in", "Penicillin allergy", "None", "Severe throbbing pain in upper right molar (16)"),
+        ("Neha", "Thakur", date(1994, 7, 19), "Female", "+91 98140 10002", "neha.thakur@example.in", "Sector 22-B, Chandigarh", "A+", "hi", ["Restorative"], ["Onlays / inlays"], False, 3, "mild", False, None, None, "not_required", doctor_objs[0].id, student_objs[0].id, "diagnosed", "walk_in", "None", "None", "Cold sensitivity on lower left molar"),
+        ("Gurpreet", "Singh", date(1981, 11, 5), "Male", "+91 98140 10003", "gurpreet.s@example.in", "Phase 7, Mohali, Punjab", "B+", "pa", ["Gingival & Periodontal Diseases", "Medically Compromised"], ["Diabetes", "tobacco_habit"], False, 4, "moderate", False, None, None, "not_required", doctor_objs[2].id, student_objs[0].id, "in_treatment", "phone_enquiry", "None", "Type 2 Diabetes", "Bleeding gums and loose lower incisors"),
+        ("Pooja", "Bhatia", date(1997, 2, 28), "Female", "+91 98140 10004", "pooja.b@example.in", "Sector 9, Panchkula, Haryana", "AB+", "en", ["Interceptive Orthodontics"], ["Anterior single tooth crossbite (Acb)", "Developing Class II (C2)"], False, 2, "mild", False, None, None, "not_required", doctor_objs[0].id, student_objs[0].id, "followup", "instagram", "None", "None", "Anterior crowding assessment"),
+        ("Manish", "Kumar", date(1975, 9, 14), "Male", "+91 98140 10005", "manish.k@example.in", "Sector 38-D, Chandigarh", "O-", "hi", ["Pediatric Prosthodontics", "Medically Compromised"], ["Partial dentures", "hypertension"], False, 5, "moderate", False, None, None, "not_required", doctor_objs[1].id, student_objs[0].id, "registered", "whatsapp", "Aspirin", "Hypertension", "Missing lower molar requiring prosthetic replacement"),
         # Student 2 (5 patients)
-        ("Sneha", "Kulkarni", date(2000, 5, 22), "Female", "+91 98140 10006", "sneha.k@example.in", "Sector 11, Chandigarh", "A-", "en", ["Oral & Maxillofacial Surgery"], ["emergency"], False, 8, "severe", False, None, None, "not_required", doctor_objs[1].id, student_objs[1].id, "in_treatment", "walk_in", "None", "None", "Impacted mandibular third molar pain"),
-        ("Rajinder", "Gill", date(1970, 1, 9), "Male", "+91 98140 10007", "rajinder.g@example.in", "Kharar Road, Mohali", "B-", "pa", ["Oral & Maxillofacial Surgery", "Periodontitis & Gingival"], ["tobacco_habit"], False, 6, "moderate", False, None, None, "not_required", doctor_objs[1].id, student_objs[1].id, "diagnosed", "referral", "Sulfa drugs", "Chronic Gastritis", "Non-healing mucosal ulcer & mobile molar"),
-        ("Kavita", "Joshi", date(1992, 6, 17), "Female", "+91 98140 10008", "kavita.j@example.in", "Sector 19-C, Chandigarh", "O+", "hi", ["Endodontics (RCT & Pulpitis)"], ["pregnant"], True, 5, "moderate", False, None, None, "not_required", doctor_objs[0].id, student_objs[1].id, "registered", "walk_in", "None", "Second Trimester Pregnancy", "Acute symptomatic pulpitis tooth 24"),
-        ("Deepak", "Bansal", date(1986, 3, 11), "Male", "+91 98140 10009", "deepak.b@example.in", "Sector 44-A, Chandigarh", "A+", "en", ["Trauma & Emergency"], ["emergency"], False, 7, "severe", False, None, None, "not_required", doctor_objs[1].id, student_objs[1].id, "in_treatment", "walk_in", "None", "None", "Fractured maxillary central incisor"),
-        ("Harjinder", "Kaur", date(1990, 12, 3), "Female", "+91 98140 10010", "harjinder.k@example.in", "Zirakpur, Punjab", "AB-", "pa", ["Periodontitis & Gingival"], [], False, 3, "mild", False, None, None, "not_required", doctor_objs[2].id, student_objs[1].id, "followup", "facebook", "None", "Hypothyroidism", "Routine periodontal pocket maintenance"),
+        ("Sneha", "Kulkarni", date(2000, 5, 22), "Female", "+91 98140 10006", "sneha.k@example.in", "Sector 11, Chandigarh", "A-", "en", ["Surgical"], ["Impaction", "emergency"], False, 8, "severe", False, None, None, "not_required", doctor_objs[1].id, student_objs[1].id, "in_treatment", "walk_in", "None", "None", "Impacted mandibular third molar pain"),
+        ("Rajinder", "Gill", date(1970, 1, 9), "Male", "+91 98140 10007", "rajinder.g@example.in", "Kharar Road, Mohali", "B-", "pa", ["Surgical", "Gingival & Periodontal Diseases"], ["Mucocele / soft tissue growth", "tobacco_habit"], False, 6, "moderate", False, None, None, "not_required", doctor_objs[1].id, student_objs[1].id, "diagnosed", "referral", "Sulfa drugs", "Chronic Gastritis", "Non-healing mucosal ulcer & mobile molar"),
+        ("Kavita", "Joshi", date(1992, 6, 17), "Female", "+91 98140 10008", "kavita.j@example.in", "Sector 19-C, Chandigarh", "O+", "hi", ["Endodontics"], ["Anterior tooth complete apex", "pregnant"], True, 5, "moderate", False, None, None, "not_required", doctor_objs[0].id, student_objs[1].id, "registered", "walk_in", "None", "Second Trimester Pregnancy", "Acute symptomatic pulpitis tooth 24"),
+        ("Deepak", "Bansal", date(1986, 3, 11), "Male", "+91 98140 10009", "deepak.b@example.in", "Sector 44-A, Chandigarh", "A+", "en", ["Trauma & Emergency"], ["Dentoalveolar trauma (Dt)", "emergency"], False, 7, "severe", False, None, None, "not_required", doctor_objs[1].id, student_objs[1].id, "in_treatment", "walk_in", "None", "None", "Fractured maxillary central incisor"),
+        ("Harjinder", "Kaur", date(1990, 12, 3), "Female", "+91 98140 10010", "harjinder.k@example.in", "Zirakpur, Punjab", "AB-", "pa", ["Gingival & Periodontal Diseases"], ["Miscellaneous"], False, 3, "mild", False, None, None, "not_required", doctor_objs[2].id, student_objs[1].id, "followup", "facebook", "None", "Hypothyroidism", "Routine periodontal pocket maintenance"),
         # Doctor-only assigned (3 patients)
-        ("Vikramaditya", "Rao", date(1979, 8, 25), "Male", "+91 98140 10011", "vikram.rao@example.in", "Sector 8-B, Chandigarh", "O+", "en", ["Prosthodontics & Implants", "Endodontics (RCT & Pulpitis)"], [], False, 2, "mild", False, None, None, "not_required", doctor_objs[0].id, None, "in_treatment", "referral", "None", "None", "Full mouth ceramic bridge evaluation"),
-        ("Ananya", "Deshmukh", date(1996, 10, 1), "Female", "+91 98140 10012", "ananya.d@example.in", "Sector 16, Panchkula", "B+", "en", ["Oral Medicine & Pathology"], [], False, 4, "moderate", False, None, None, "not_required", doctor_objs[1].id, None, "diagnosed", "walk_in", "Latex", "Asthma", "Recurrent aphthous stomatitis"),
-        ("Sukhdev", "Sandhu", date(1983, 2, 14), "Male", "+91 98140 10013", "sukhdev.s@example.in", "Sector 35-C, Chandigarh", "A+", "pa", ["Periodontitis & Gingival"], ["diabetes"], False, 5, "moderate", False, None, None, "not_required", doctor_objs[2].id, None, "slipping", "phone_enquiry", "None", "Type 2 Diabetes", "Missed periodontal recall follow-up"),
+        ("Vikramaditya", "Rao", date(1979, 8, 25), "Male", "+91 98140 10011", "vikram.rao@example.in", "Sector 8-B, Chandigarh", "O+", "en", ["Restorative", "Endodontics"], ["PFM", "Posterior tooth complete apex"], False, 2, "mild", False, None, None, "not_required", doctor_objs[0].id, None, "in_treatment", "referral", "None", "None", "Full mouth ceramic bridge evaluation"),
+        ("Ananya", "Deshmukh", date(1996, 10, 1), "Female", "+91 98140 10012", "ananya.d@example.in", "Sector 16, Panchkula", "B+", "en", ["Gingival & Periodontal Diseases", "Special Cases"], ["Primary herpetic gingivostomatitis"], False, 4, "moderate", False, None, None, "not_required", doctor_objs[1].id, None, "diagnosed", "walk_in", "Latex", "Asthma", "Recurrent herpetic gingivostomatitis"),
+        ("Sukhdev", "Sandhu", date(1983, 2, 14), "Male", "+91 98140 10013", "sukhdev.s@example.in", "Sector 35-C, Chandigarh", "A+", "pa", ["Gingival & Periodontal Diseases", "Medically Compromised"], ["Diabetes"], False, 5, "moderate", False, None, None, "not_required", doctor_objs[2].id, None, "slipping", "phone_enquiry", "None", "Type 2 Diabetes", "Missed periodontal recall follow-up"),
         # Unassigned (3 patients: minor, geriatric, special case)
-        ("Aryan", "Verma", date(today.year - 11, 6, 10), "Male", "+91 98140 10014", "aryan.parent@example.in", "Sector 20-A, Chandigarh", "O+", "hi", ["Pediatric & Preventive", "Dental Caries & Restorative"], ["pediatric"], False, 4, "moderate", True, "Sunita Verma (Mother)", "+91 98140 90014", "pending", None, None, "registered", "walk_in", "None", "None", "Primary molar caries & space maintainer check"),
-        ("Balwant", "Khanna", date(today.year - 70, 3, 18), "Male", "+91 98140 10015", "balwant.k@example.in", "Sector 7, Chandigarh", "B+", "pa", ["Prosthodontics & Implants", "Oral Medicine & Pathology"], ["geriatric", "hypertension", "medically_compromised"], False, 7, "severe", False, None, None, "not_required", None, None, "registered", "walk_in", "NSAIDs", "Hypertension, Post-CABG", "Complete denture soreness and ridge resorption"),
-        ("Riya", "Chopra", date(1999, 9, 2), "Female", "+91 98140 10016", "riya.special@example.in", "Sector 21-D, Chandigarh", "AB+", "en", ["Special Care Dentistry", "Trauma & Emergency"], ["special_case", "medically_compromised", "emergency"], True, 8, "critical", True, "Meenakshi Chopra (Guardian)", "+91 98140 90016", "signed", None, None, "diagnosed", "referral", "None", "Cerebral Palsy, Seizure Disorder", "Acute dental abscess & emergency pain management"),
+        ("Aryan", "Verma", date(today.year - 11, 6, 10), "Male", "+91 98140 10014", "aryan.parent@example.in", "Sector 20-A, Chandigarh", "O+", "hi", ["Interceptive Orthodontics", "Endodontics", "High Risk Preventive"], ["Space maintainer (Sm)", "Pulpotomy", "pediatric"], False, 4, "moderate", True, "Sunita Verma (Mother)", "+91 98140 90014", "pending", None, None, "registered", "walk_in", "None", "None", "Primary molar caries & space maintainer check"),
+        ("Balwant", "Khanna", date(today.year - 70, 3, 18), "Male", "+91 98140 10015", "balwant.k@example.in", "Sector 7, Chandigarh", "B+", "pa", ["Pediatric Prosthodontics", "Medically Compromised"], ["Complete dentures", "geriatric", "hypertension"], False, 7, "severe", False, None, None, "not_required", None, None, "registered", "walk_in", "NSAIDs", "Hypertension, Post-CABG", "Complete denture soreness and ridge resorption"),
+        ("Riya", "Chopra", date(1999, 9, 2), "Female", "+91 98140 10016", "riya.special@example.in", "Sector 21-D, Chandigarh", "AB+", "en", ["CWSHCNS", "Trauma & Emergency", "General Anesthesia / Sedation"], ["Cerebral palsy", "Epilepsy", "Pain & abscess (Ab)", "Conscious sedation", "emergency"], True, 8, "critical", True, "Meenakshi Chopra (Guardian)", "+91 98140 90016", "signed", None, None, "diagnosed", "referral", "None", "Cerebral Palsy, Seizure Disorder", "Acute dental abscess & emergency pain management"),
     ]
 
     patient_objs: list[Patient] = []
@@ -374,7 +391,7 @@ def seed_database(db=None):
             dental_chart_json=dental_chart,
             perio_chart_json=perio_chart,
             misc_records_json={
-                "Endodontics (RCT & Pulpitis)": "Apex locator reading 21.5mm MB1, 21.0mm DB, 22.0mm Palatal."
+                "Endodontics": "Apex locator reading 21.5mm MB1, 21.0mm DB, 22.0mm Palatal."
             } if idx == 1001 else {},
             patient_shared_notices_json=shared_notices,
             attendance_status="checked_in" if idx == 1001 else ("missed" if idx == 1013 else "not_arrived"),
@@ -406,7 +423,7 @@ def seed_database(db=None):
         document_type="opg",
         title="OPG Panoramic Radiograph — Tooth 16",
         description="Pre-endodontic panoramic scan showing periapical radiolucency on 16.",
-        disease_category="Endodontics (RCT & Pulpitis)",
+        disease_category="Endodontics",
         treatment_stage="pre_treatment",
         media_date=today - timedelta(days=5),
         is_shared_with_patient=True,
@@ -433,7 +450,7 @@ def seed_database(db=None):
         document_type="surgery_photo",
         title="Access Cavity & Canal Orifice Intraoperative Photo",
         description="Clinical surgical photo (doctor/student internal view only).",
-        disease_category="Endodontics (RCT & Pulpitis)",
+        disease_category="Endodontics",
         treatment_stage="surgery",
         media_date=today - timedelta(days=3),
         is_shared_with_patient=False,
@@ -490,7 +507,7 @@ def seed_database(db=None):
             document_type="xray",
             title="Mandibular 48 Impaction IOPA",
             description="Pre-surgical impaction radiograph",
-            disease_category="Oral & Maxillofacial Surgery",
+            disease_category="Surgical",
             treatment_stage="pre_treatment",
             media_date=today - timedelta(days=2),
             is_shared_with_patient=False,
@@ -973,7 +990,22 @@ def seed_database(db=None):
     print("  Students      : student1@pgi.edu.in .. student6@pgi.edu.in")
     print("  Receptionist  : reception@pgi.edu.in")
     print("  Patient Portal: patient@pgi.edu.in (linked to Patient 1)")
+    return True
 
 
 if __name__ == "__main__":
-    seed_database()
+    parser = argparse.ArgumentParser(description="Seed PGI Dental Management System database.")
+    parser.add_argument(
+        "--if-empty",
+        action="store_true",
+        help="Seed only when the database has no existing users/patients/documents (default behavior).",
+    )
+    parser.add_argument(
+        "--force",
+        "--reset",
+        dest="force",
+        action="store_true",
+        help="DESTRUCTIVE: Wipe all database tables and encrypted vault files before re-seeding demo data.",
+    )
+    args = parser.parse_args()
+    seed_database(force=args.force)

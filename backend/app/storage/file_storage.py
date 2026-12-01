@@ -1,18 +1,23 @@
 import base64
 import hashlib
 import os
+import struct
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import HTTPException, UploadFile, status
 
 from app.config import settings
 
-VAULT_MAGIC = b"PGIV1"
+VAULT_MAGIC_V1 = b"PGIV1"
+VAULT_MAGIC_V2 = b"PGIV2"
+VAULT_MAGIC = VAULT_MAGIC_V2
+_V2_HEADER_SLOT_BYTES = 32  # 16-byte manifest (total_chunks, total_plaintext_size) + 16-byte GCM tag
 CHUNK_SIZE = 1024 * 1024  # 1 MB chunked streaming encryption/decryption
 
 CBCT_EXTENSIONS = {"dcm", "dicom", "nii", "nii.gz", "zip", "rar", "glb", "stl", "obj"}
@@ -220,6 +225,10 @@ def _chunk_nonce(base_nonce: bytes, idx: int) -> bytes:
     return hashlib.sha256(base_nonce + idx.to_bytes(8, "big")).digest()[:12]
 
 
+def _header_nonce(base_nonce: bytes) -> bytes:
+    return hashlib.sha256(base_nonce + b"__PGIV2_HDR__").digest()[:12]
+
+
 class StorageBackend(ABC):
     """Abstract encrypted file vault interface supporting local AES-256-GCM and S3-compatible backends."""
 
@@ -244,11 +253,37 @@ class StorageBackend(ABC):
         """Validate, encrypt, and persist raw bytes."""
 
     @abstractmethod
-    def iter_decrypted_chunks(self, storage_key: str) -> Iterator[bytes]:
+    def iter_decrypted_chunks(
+        self,
+        storage_key: str,
+        *,
+        expected_size: int | None = None,
+        expected_sha256: str | None = None,
+    ) -> Iterator[bytes]:
         """Yield decrypted plaintext chunks for streaming responses."""
 
+    def prepare_decrypted_stream(
+        self,
+        storage_key: str,
+        *,
+        expected_size: int | None = None,
+        expected_sha256: str | None = None,
+    ) -> Iterator[bytes]:
+        """Validate vault file framing/completeness before yielding a streaming iterator."""
+        return self.iter_decrypted_chunks(
+            storage_key,
+            expected_size=expected_size,
+            expected_sha256=expected_sha256,
+        )
+
     @abstractmethod
-    def read_decrypted_bytes(self, storage_key: str) -> bytes:
+    def read_decrypted_bytes(
+        self,
+        storage_key: str,
+        *,
+        expected_size: int | None = None,
+        expected_sha256: str | None = None,
+    ) -> bytes:
         """Read and decrypt full file contents."""
 
     @abstractmethod
@@ -300,8 +335,10 @@ class LocalEncryptedStorageBackend(StorageBackend):
 
         try:
             with open(dest, "wb") as out_f:
-                out_f.write(VAULT_MAGIC)
+                out_f.write(VAULT_MAGIC_V2)
                 out_f.write(base_nonce)
+                header_pos = out_f.tell()
+                out_f.write(b"\x00" * _V2_HEADER_SLOT_BYTES)
 
                 while True:
                     chunk = await file.read(CHUNK_SIZE)
@@ -323,17 +360,26 @@ class LocalEncryptedStorageBackend(StorageBackend):
 
                     sha256.update(chunk)
                     nonce = _chunk_nonce(base_nonce, chunk_idx)
-                    aad = chunk_idx.to_bytes(8, "big")
+                    aad = VAULT_MAGIC_V2 + chunk_idx.to_bytes(8, "big")
                     ct = self._aesgcm.encrypt(nonce, chunk, aad)
                     out_f.write(len(ct).to_bytes(4, "big"))
                     out_f.write(ct)
                     chunk_idx += 1
 
-            if total_size == 0:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={"code": "EMPTY_FILE", "message": "Uploaded file cannot be empty."},
+                if total_size == 0:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail={"code": "EMPTY_FILE", "message": "Uploaded file cannot be empty."},
+                    )
+
+                manifest = struct.pack(">QQ", chunk_idx, total_size)
+                enc_manifest = self._aesgcm.encrypt(
+                    _header_nonce(base_nonce),
+                    manifest,
+                    b"PGIV2_HDR" + base_nonce,
                 )
+                out_f.seek(header_pos)
+                out_f.write(enc_manifest)
         except Exception:
             if dest.exists():
                 dest.unlink()
@@ -379,20 +425,31 @@ class LocalEncryptedStorageBackend(StorageBackend):
 
         try:
             with open(dest, "wb") as out_f:
-                out_f.write(VAULT_MAGIC)
+                out_f.write(VAULT_MAGIC_V2)
                 out_f.write(base_nonce)
+                header_pos = out_f.tell()
+                out_f.write(b"\x00" * _V2_HEADER_SLOT_BYTES)
 
                 offset = 0
                 chunk_idx = 0
                 while offset < len(raw_bytes):
                     chunk = raw_bytes[offset : offset + CHUNK_SIZE]
                     nonce = _chunk_nonce(base_nonce, chunk_idx)
-                    aad = chunk_idx.to_bytes(8, "big")
+                    aad = VAULT_MAGIC_V2 + chunk_idx.to_bytes(8, "big")
                     ct = self._aesgcm.encrypt(nonce, chunk, aad)
                     out_f.write(len(ct).to_bytes(4, "big"))
                     out_f.write(ct)
                     offset += len(chunk)
                     chunk_idx += 1
+
+                manifest = struct.pack(">QQ", chunk_idx, len(raw_bytes))
+                enc_manifest = self._aesgcm.encrypt(
+                    _header_nonce(base_nonce),
+                    manifest,
+                    b"PGIV2_HDR" + base_nonce,
+                )
+                out_f.seek(header_pos)
+                out_f.write(enc_manifest)
         except Exception:
             if dest.exists():
                 dest.unlink()
@@ -408,21 +465,31 @@ class LocalEncryptedStorageBackend(StorageBackend):
             sha256_checksum=sha256,
         )
 
-    def iter_decrypted_chunks(self, storage_key: str) -> Iterator[bytes]:
-        target = self._resolve_key_path(storage_key)
+    def _inspect_vault_file(
+        self,
+        target: Path,
+        *,
+        expected_size: int | None = None,
+    ) -> tuple[bytes, bytes, int | None, int | None, int]:
+        """
+        Verify vault header and frame integrity up to EOF before any plaintext is yielded.
+        Returns (magic, base_nonce, expected_chunks, expected_plaintext_size, chunks_start_offset).
+        """
         if not target.exists():
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "FILE_NOT_FOUND", "message": "Requested encrypted file was not found in vault."},
             )
 
+        file_size = target.stat().st_size
         with open(target, "rb") as in_f:
-            magic = in_f.read(len(VAULT_MAGIC))
-            if magic != VAULT_MAGIC:
+            magic = in_f.read(5)
+            if magic not in (VAULT_MAGIC_V1, VAULT_MAGIC_V2):
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault file header is invalid."},
                 )
+
             base_nonce = in_f.read(12)
             if len(base_nonce) != 12:
                 raise HTTPException(
@@ -430,7 +497,125 @@ class LocalEncryptedStorageBackend(StorageBackend):
                     detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault nonce header is truncated."},
                 )
 
-            chunk_idx = 0
+            expected_chunks: int | None = None
+            expected_plaintext_size: int | None = expected_size
+
+            if magic == VAULT_MAGIC_V2:
+                enc_manifest = in_f.read(_V2_HEADER_SLOT_BYTES)
+                if len(enc_manifest) != _V2_HEADER_SLOT_BYTES:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault manifest header is truncated."},
+                    )
+                try:
+                    manifest = self._aesgcm.decrypt(
+                        _header_nonce(base_nonce),
+                        enc_manifest,
+                        b"PGIV2_HDR" + base_nonce,
+                    )
+                except InvalidTag as exc:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault manifest authentication failed."},
+                    ) from exc
+                if len(manifest) != 16:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault manifest payload is malformed."},
+                    )
+                expected_chunks, manifest_size = struct.unpack(">QQ", manifest)
+                if expected_size is not None and manifest_size != expected_size:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault file size does not match metadata."},
+                    )
+                expected_plaintext_size = manifest_size
+
+            chunks_start_offset = in_f.tell()
+
+            # Pre-scan all chunk frame headers in O(chunks) seek hops before streaming
+            scanned_chunks = 0
+            scanned_plaintext_bytes = 0
+            pos = chunks_start_offset
+            while pos < file_size:
+                len_bytes = in_f.read(4)
+                if len(len_bytes) != 4:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault chunk length prefix truncated."},
+                    )
+                ct_len = int.from_bytes(len_bytes, "big")
+                if ct_len < 16:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault ciphertext chunk is malformed."},
+                    )
+                pos += 4
+                if pos + ct_len > file_size:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault ciphertext chunk truncated."},
+                    )
+                in_f.seek(ct_len, os.SEEK_CUR)
+                pos += ct_len
+                scanned_chunks += 1
+                scanned_plaintext_bytes += ct_len - 16
+
+            if expected_chunks is not None and scanned_chunks != expected_chunks:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail={
+                        "code": "CORRUPTED_VAULT_FILE",
+                        "message": f"Encrypted file truncated: expected {expected_chunks} chunks, found {scanned_chunks}.",
+                    },
+                )
+
+            if expected_plaintext_size is not None and scanned_plaintext_bytes != expected_plaintext_size:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail={
+                        "code": "CORRUPTED_VAULT_FILE",
+                        "message": (
+                            f"Encrypted file size mismatch: expected {expected_plaintext_size} bytes, "
+                            f"found {scanned_plaintext_bytes}."
+                        ),
+                    },
+                )
+
+        return magic, base_nonce, expected_chunks, expected_plaintext_size, chunks_start_offset
+
+    def prepare_decrypted_stream(
+        self,
+        storage_key: str,
+        *,
+        expected_size: int | None = None,
+        expected_sha256: str | None = None,
+    ) -> Iterator[bytes]:
+        target = self._resolve_key_path(storage_key)
+        meta = self._inspect_vault_file(target, expected_size=expected_size)
+        return self._stream_verified_chunks(
+            target,
+            *meta,
+            expected_sha256=expected_sha256,
+        )
+
+    def _stream_verified_chunks(
+        self,
+        target: Path,
+        magic: bytes,
+        base_nonce: bytes,
+        expected_chunks: int | None,
+        expected_plaintext_size: int | None,
+        chunks_start_offset: int,
+        *,
+        expected_sha256: str | None = None,
+    ) -> Iterator[bytes]:
+        sha256 = hashlib.sha256() if expected_sha256 else None
+        total_yielded = 0
+        chunk_idx = 0
+
+        with open(target, "rb") as in_f:
+            in_f.seek(chunks_start_offset)
             while True:
                 len_bytes = in_f.read(4)
                 if not len_bytes:
@@ -448,12 +633,68 @@ class LocalEncryptedStorageBackend(StorageBackend):
                         detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault ciphertext chunk truncated."},
                     )
                 nonce = _chunk_nonce(base_nonce, chunk_idx)
-                aad = chunk_idx.to_bytes(8, "big")
-                yield self._aesgcm.decrypt(nonce, ct, aad)
+                aad = (
+                    (VAULT_MAGIC_V2 + chunk_idx.to_bytes(8, "big"))
+                    if magic == VAULT_MAGIC_V2
+                    else chunk_idx.to_bytes(8, "big")
+                )
+                try:
+                    pt = self._aesgcm.decrypt(nonce, ct, aad)
+                except InvalidTag as exc:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail={"code": "CORRUPTED_VAULT_FILE", "message": "Vault chunk authentication failed."},
+                    ) from exc
+
+                total_yielded += len(pt)
+                if sha256 is not None:
+                    sha256.update(pt)
+                yield pt
                 chunk_idx += 1
 
-    def read_decrypted_bytes(self, storage_key: str) -> bytes:
-        return b"".join(self.iter_decrypted_chunks(storage_key))
+        if expected_chunks is not None and chunk_idx != expected_chunks:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail={"code": "CORRUPTED_VAULT_FILE", "message": "Encrypted file chunk count mismatch."},
+            )
+        if expected_plaintext_size is not None and total_yielded != expected_plaintext_size:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail={"code": "CORRUPTED_VAULT_FILE", "message": "Encrypted file plaintext size mismatch."},
+            )
+        if sha256 is not None and expected_sha256 and sha256.hexdigest() != expected_sha256:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail={"code": "CORRUPTED_VAULT_FILE", "message": "Encrypted file checksum mismatch."},
+            )
+
+    def iter_decrypted_chunks(
+        self,
+        storage_key: str,
+        *,
+        expected_size: int | None = None,
+        expected_sha256: str | None = None,
+    ) -> Iterator[bytes]:
+        return self.prepare_decrypted_stream(
+            storage_key,
+            expected_size=expected_size,
+            expected_sha256=expected_sha256,
+        )
+
+    def read_decrypted_bytes(
+        self,
+        storage_key: str,
+        *,
+        expected_size: int | None = None,
+        expected_sha256: str | None = None,
+    ) -> bytes:
+        return b"".join(
+            self.iter_decrypted_chunks(
+                storage_key,
+                expected_size=expected_size,
+                expected_sha256=expected_sha256,
+            )
+        )
 
     def delete_object(self, storage_key: str) -> bool:
         try:
@@ -508,11 +749,23 @@ class S3StorageBackend(StorageBackend):
         _validate_extension(filename)
         self._not_configured()
 
-    def iter_decrypted_chunks(self, storage_key: str) -> Iterator[bytes]:
+    def iter_decrypted_chunks(
+        self,
+        storage_key: str,
+        *,
+        expected_size: int | None = None,
+        expected_sha256: str | None = None,
+    ) -> Iterator[bytes]:
         self._not_configured()
         return iter(())
 
-    def read_decrypted_bytes(self, storage_key: str) -> bytes:
+    def read_decrypted_bytes(
+        self,
+        storage_key: str,
+        *,
+        expected_size: int | None = None,
+        expected_sha256: str | None = None,
+    ) -> bytes:
         self._not_configured()
         return b""
 

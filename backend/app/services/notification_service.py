@@ -540,7 +540,7 @@ class NotificationService:
             })
 
         # Demographics
-        if patient.age < 18 or "pediatric" in kws or "pediatric" in cats:
+        if patient.age < 18 or "pediatric" in kws or "pediatric" in cats or "interceptive" in cats or "pulpotomy" in kws or "pulpectomy" in kws:
             _add_rule("pediatric_hygiene", f"Age {patient.age} (<18) / Pediatric Case")
         if patient.age >= 60 or "geriatric" in kws:
             _add_rule("geriatric_oral_care", f"Age {patient.age} (60+) / Geriatric Care")
@@ -553,19 +553,25 @@ class NotificationService:
         if med.get("is_pregnant") or "pregnan" in med_conds or "pregnan" in kws:
             _add_rule("pregnancy_oral_care", "Pregnancy oral health rule")
 
-        # Dental Categories
+        # Dental Domains & Subdomains
         if "periodont" in cats or "gingiv" in cats or bool((patient.perio_chart_json or {}).get("teeth")):
-            _add_rule("periodontal_maintenance", "Dental condition: Periodontitis / Gingival")
-        if "caries" in cats or "restor" in cats:
-            _add_rule("caries_prevention", "Dental condition: Caries & Restorative")
-        if "orthodont" in cats or "malocclusion" in cats:
-            _add_rule("orthodontic_care", "Dental condition: Orthodontics")
+            _add_rule("periodontal_maintenance", "Domain: Gingival & Periodontal Diseases")
+        if (
+            "caries" in cats
+            or "restor" in cats
+            or "preventive" in cats
+            or "mih" in cats
+            or "anomal" in cats
+        ):
+            _add_rule("caries_prevention", "Domain: Restorative / Preventive / MIH")
+        if "orthodont" in cats or "malocclusion" in cats or "space maintainer" in kws or "crossbite" in kws:
+            _add_rule("orthodontic_care", "Domain: Interceptive Orthodontics")
 
         # Habits
         if any(t in habits or t in kws for t in ("tobacco", "smok", "gutka", "khaini", "paan")):
             _add_rule("tobacco_cessation", "Habit: Tobacco / Smoking")
         if any(b in habits or b in kws for b in ("bruxism", "grind", "clench")):
-            _add_rule("bruxism_nightguard", "Habit: Bruxism / Grinding")
+            _add_rule("bruxism_nightguard", "Domain/Subdomain: Bruxism / Grinding")
         if any(br in brushing for br in ("once", "irregular", "rare", "never")):
             _add_rule("brushing_hygiene", f"Brushing habit: {dent.get('brushing_frequency')}")
 

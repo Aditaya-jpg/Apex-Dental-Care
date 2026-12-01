@@ -66,10 +66,10 @@ def test_aes256_gcm_chunked_vault_cbct_and_magic_validation(client, doctor_token
     assert doc_data["sha256_checksum"] == expected_sha
     assert doc_data["storage_key"].startswith("1/") and doc_data["storage_key"].endswith(".enc")
 
-    # Verify disk bytes are encrypted (PGIV1 header, no plaintext PNG signature)
+    # Verify disk bytes are encrypted (PGIV2 header, no plaintext PNG signature)
     disk_path = file_storage._resolve_key_path(doc_data["storage_key"])
     raw_disk = disk_path.read_bytes()
-    assert raw_disk.startswith(b"PGIV1")
+    assert raw_disk.startswith(b"PGIV2")
     assert b"\x89PNG" not in raw_disk[:64]
 
     # Verify authorized download decrypts byte-for-byte

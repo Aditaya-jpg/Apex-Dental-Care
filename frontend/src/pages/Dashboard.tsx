@@ -36,6 +36,7 @@ import { appointmentsApi } from '../api/appointments';
 import { patientsApi } from '../api/patients';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/common/Modal';
+import { formatDomainLabel } from '../constants/clinicalDomains';
 import { SEVERITY_META, getPainColorClass, formatDateIN } from '../utils/formatters';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -887,7 +888,7 @@ export const Dashboard: React.FC = () => {
                                         <th scope="col" className="py-2 px-3">CR Number</th>
                                         <th scope="col" className="py-2 px-3">Patient Name</th>
                                         <th scope="col" className="py-2 px-3">Doctor</th>
-                                        <th scope="col" className="py-2 px-3">Disease Categories</th>
+                                        <th scope="col" className="py-2 px-3">Clinical Domains</th>
                                         <th scope="col" className="py-2 px-3 text-right">Actions</th>
                                     </tr>
                                 </thead>
@@ -905,7 +906,7 @@ export const Dashboard: React.FC = () => {
                                                 <div className="flex flex-wrap gap-1">
                                                     {p.disease_categories?.slice(0, 2).map((cat: string) => (
                                                         <span key={cat} className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">
-                                                            {cat}
+                                                            {formatDomainLabel(cat)}
                                                         </span>
                                                     ))}
                                                     {p.disease_categories?.length > 2 && (
