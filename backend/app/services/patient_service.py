@@ -142,18 +142,17 @@ class PatientService:
             stu_id = student.id
             if doc_id is None:
                 doc_id = student.doctor_id
-        elif current_user.role == "admin":
-            if stu_id is not None:
-                student = db.query(Student).filter(
-                    Student.id == stu_id,
-                    Student.is_active == True,
-                    Student.revoked_at.is_(None),
-                ).first()
-                if not student:
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail={"code": "INVALID_STUDENT", "message": "Assigned student does not exist or is inactive."},
-                    )
+        elif current_user.role == "admin" and stu_id is not None:
+            student = db.query(Student).filter(
+                Student.id == stu_id,
+                Student.is_active == True,
+                Student.revoked_at.is_(None),
+            ).first()
+            if not student:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={"code": "INVALID_STUDENT", "message": "Assigned student does not exist or is inactive."},
+                )
         if doc_id is not None:
             doc = db.query(Doctor).filter(Doctor.id == doc_id).first()
             if not doc:
