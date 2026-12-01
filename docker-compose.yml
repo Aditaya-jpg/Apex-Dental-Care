@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   mysql:
     image: mysql:8.0
@@ -33,14 +31,17 @@ services:
       mysql:
         condition: service_healthy
     environment:
-      DATABASE_URL: mysql+mysqldb://dental_user:dental_password@mysql:3306/dental_clinic
-      JWT_SECRET: super_secure_production_jwt_secret_key_change_me_immediately_987654321
-      JWT_REFRESH_SECRET: super_secure_production_refresh_token_secret_key_change_me_123456789
+      DATABASE_URL: mysql+pymysql://dental_user:dental_password@mysql:3306/dental_clinic
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env before starting}
+      JWT_REFRESH_SECRET_KEY: ${JWT_REFRESH_SECRET_KEY:?Set JWT_REFRESH_SECRET_KEY in .env before starting}
+      FILE_ENCRYPTION_KEY: ${FILE_ENCRYPTION_KEY:-}
       ACCESS_TOKEN_EXPIRE_MINUTES: 30
       REFRESH_TOKEN_EXPIRE_DAYS: 7
       CORS_ORIGINS: "http://localhost,http://localhost:3000,http://127.0.0.1,http://127.0.0.1:3000"
       ENVIRONMENT: production
-      STORAGE_LOCAL_DIR: uploads
+      DEBUG: "false"
+      UPLOAD_DIR: /app/uploads
+      VAULT_DIR: /app/uploads/vault
     volumes:
       - ./backend/uploads:/app/uploads
     ports:

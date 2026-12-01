@@ -40,8 +40,8 @@ jobs:
       - name: Run Backend Unit & Security Test Suite
         env:
           DATABASE_URL: sqlite:///./test_dental.db
-          JWT_SECRET: test_secret_ci_key_12345678901234567890
-          JWT_REFRESH_SECRET: test_refresh_secret_ci_key_12345678901234567890
+          JWT_SECRET_KEY: test_secret_ci_key_12345678901234567890
+          JWT_REFRESH_SECRET_KEY: test_refresh_secret_ci_key_12345678901234567890
           ENVIRONMENT: testing
         run: |
           cd backend

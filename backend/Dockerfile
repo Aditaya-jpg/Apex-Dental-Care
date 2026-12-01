@@ -27,5 +27,5 @@ RUN mkdir -p uploads
 # Expose FastAPI port
 EXPOSE 8000
 
-# Start script running migrations and uvicorn
-CMD ["sh", "-c", "alembic upgrade head && python seeds/seed_data.py && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Start script running migrations, non-destructive initial demo seeding (only if DB is empty), and uvicorn
+CMD ["sh", "-c", "alembic upgrade head && python seeds/seed_data.py --if-empty && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
